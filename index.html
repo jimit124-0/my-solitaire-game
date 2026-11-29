@@ -94,7 +94,7 @@ button{font:inherit}
   box-shadow:inset 0 0 0 2px #7c176e,0 2px 4px #00483d66;
 }
 .back:after{content:"";position:absolute;inset:7px;border:1px solid #ffffffaa;border-radius:3px}
-.foundation .card{pointer-events:none;z-index:1}
+.foundation .card{pointer-events:auto;touch-action:none;z-index:1}
 .foundation .card .big{font-size:29px}
 .bottom{
   position:absolute;left:0;right:0;bottom:0;height:66px;z-index:30;
@@ -248,6 +248,8 @@ input{-webkit-user-select:text;user-select:text}
 .l20h{font-size:11px!important}.l20t{font-size:34px!important}.l20s{font-size:11px!important}
 #room .mrow:has(#rIn),#room .mrow:has(#rCreate),#rIn,#rJoin,#rCreate{display:none!important}
 #room{display:none!important}
+@keyframes mgp{from{box-shadow:0 0 0 3px #ffe34d,0 0 8px #ffe34d}to{box-shadow:0 0 0 4px #fff36b,0 0 22px #ffd21a}}
+.mg{animation:mgp .55s ease-in-out infinite alternate;outline:3px solid #ffe34d;outline-offset:1px;border-radius:8px;z-index:900!important}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -408,6 +410,7 @@ input{-webkit-user-select:text;user-select:text}
   const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
   const prefs=ld('ls_prefs',{theme:0,back:0,draw:1,sound:1,hand:'right'});
   const stats=ld('ls_stats',{played:0,wins:0,streak:0,bestStreak:0,best:0,bestTime:0,daily:{}});
+  if(typeof stats.magic!=='number')stats.magic=3;if(typeof stats.ms!=='number')stats.ms=0;if(typeof stats.mc!=='number')stats.mc=0;
   let drawN=prefs.draw===3?3:1;
   const fmt=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
   const THEMES=[['Teal','#087f7b','#12b89d','#20c99e','#087674','#0a9286'],['Green','#0b5d2a','#16883f','#1fa551','#0b5429','#0f7a38'],['Blue','#10407a','#1c68b8','#2f8ae0','#0e3a6e','#1658a0'],['Purple','#4a2a7a','#6b3fb0','#8b5fd0','#40236d','#5a35a0']];
@@ -448,16 +451,16 @@ input{-webkit-user-select:text;user-select:text}
     stats.best=Math.max(stats.best,score);stats.bestTime=stats.bestTime?Math.min(stats.bestTime,secs):secs;
     if(daily)stats.daily[today()]=score;
     lbNow();if(score>(stats.lb||0)){stats.lb=score;stats.lbMv=moves}stats.bm=Math.max(stats.bm||0,score);stats.stars=(stats.stars||0)+1;
-    if(!pp)sfx('win');setTimeout(afterWin,50);
+    if(!pp&&!mpLive)sfx('win');setTimeout(afterWin,50);
     sv('ls_stats',stats);hud();
   }
 
   const snapshot=()=>JSON.stringify({columns,foundations,stock,waste,score,magic,moves});
   function save(){history.push(snapshot()); if(history.length>50)history.shift(); moves++; if(!timerOn){timerOn=true;stats.played++;sv('ls_stats',stats)}}
   function restore(s){({columns,foundations,stock,waste,score,magic,moves}=JSON.parse(s));selected=null;render()}
-  function toast(msg){
+  function toast(msg,ms=1300){
     const t=$('toast');t.textContent=msg;t.classList.add('show');
-    clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),1300);
+    clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),ms);
   }
   function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
   function makeCard(s,r,face=false){return {id:++cardSeq,s,r,face}}
@@ -487,7 +490,7 @@ input{-webkit-user-select:text;user-select:text}
     let stk=stk0.map(x=>({s:x.s,r:x.r})),wst=[];const f=[0,0,0,0];
     const red=c=>c.s===0||c.s===2,tp=a=>a[a.length-1];
     const fits=(c,t)=>t?(red(c)!==red(t)&&c.r===t.r-1):c.r===12;
-    let idle=0,sc=0;
+    let idle=0,sc=0,draws=0;solvable.draws=0;
     for(let it=0;it<4000;it++){
       let moved=false;
       for(let i=0;i<7&&!moved;i++){
@@ -514,10 +517,10 @@ input{-webkit-user-select:text;user-select:text}
         for(let j=0;j<7;j++)if(fits(w,tp(cols[j]))){cols[j].push(wst.pop());sc+=100;moved=true;break}
       }
       if(rec)rec.push([...f,sc,moved?0:1]);
-      if(f.every(n=>n===13))return true;
+      if(f.every(n=>n===13)){solvable.draws=draws;return true}
       if(moved){idle=0;continue}
-      if(stk.length){for(let i=0;i<dn&&stk.length;i++){const c=stk.pop();c.face=true;wst.push(c)}sc=Math.max(0,sc-10);idle++}
-      else if(wst.length){stk=wst.reverse();wst=[];sc=Math.max(0,sc-100);idle++}
+      if(stk.length){draws++;for(let i=0;i<dn&&stk.length;i++){const c=stk.pop();c.face=true;wst.push(c)}sc=Math.max(0,sc-10);idle++}
+      else if(wst.length){draws+=3;stk=wst.reverse();wst=[];sc=Math.max(0,sc-100);idle++}
       if(idle>60)return false;
     }
     return false;
@@ -530,7 +533,7 @@ input{-webkit-user-select:text;user-select:text}
     if(!actx){
       actx=new (window.AudioContext||window.webkitAudioContext)();
       const c=actx.createDynamicsCompressor();c.threshold.value=-14;c.ratio.value=6;
-      const g=actx.createGain();g.gain.value=.9;c.connect(g);g.connect(actx.destination);master=c;
+      const g=actx.createGain();g.gain.value=2.2;const lim=actx.createDynamicsCompressor();lim.threshold.value=-4;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.1;c.connect(g);g.connect(lim);lim.connect(actx.destination);master=c;
     }
     if(actx.state==='suspended')actx.resume();
     return actx;
@@ -573,11 +576,14 @@ input{-webkit-user-select:text;user-select:text}
         case 'found':tone(660,660,.07,'sine',.1);tone(880,880,.1,'sine',.1,.056);break;
         case 'undo':tone(380,380,.06,'triangle',.07);tone(300,300,.07,'triangle',.07,.048);break;
         case 'err':tone(150,150,.14,'sawtooth',.06);break;
+        case 'tick':tone(620,620,.13,'sine',.35);break;
+        case 'go':tone(880,1320,.35,'triangle',.4);tone(1320,1320,.5,'sine',.25,.12);noise(.12,.12,2500);break;
         case 'win':cheer();break;
         case 'lose':sad();break;
       }
     }catch(e){}
   }
+  ['pointerdown','touchstart','keydown'].forEach(ev=>document.addEventListener(ev,()=>{try{if(prefs.sound!==0)A()}catch(e){}},{passive:true}));
   const homeCount=()=>foundations.reduce((a,x)=>a+x.length,0);
   function snd(initial){
     const f=homeCount();
@@ -634,6 +640,7 @@ input{-webkit-user-select:text;user-select:text}
     $('nmL').textContent=myName();$('nmR').textContent=opp.name;
     $('scL').textContent=p4(score);$('scR').textContent=p4(botScore());
     $('vsMeta').textContent=`⏱ ${fmt(secs)} • ${moves} moves • Cards home ${homeCount()}/52`;$('vsCode').textContent='Challenge code: '+chalCode();
+    magicReward(meWon);
     lbRec();if(score>(stats.lb||0)){stats.lb=score;stats.lbMv=moves}stats.bm=Math.max(stats.bm||0,score);sv('ls_stats',stats);fbPush();$('vsLb').textContent=p4(stats.lb);
     const rb=$('vsRematch');rb.disabled=false;rb.textContent='🔁 Rematch';rb.style.display=(mpLive&&mp&&mp.conn&&mp.conn.open)?'':'none';$('vsNext').style.display=mpLive?'none':'';
     $('vs').style.display='grid';
@@ -706,9 +713,9 @@ input{-webkit-user-select:text;user-select:text}
     if(quick){$('srch').style.display='none';newGame({bot:ms,opp:{name:pick(NAMES),av:pick(AVS)}});return}
     const o={name:pick(NAMES),av:pick(AVS)};let n=3;
     $('srch').querySelector('.srt').textContent='Searching for opponent...';$('srN').textContent=n;$('srOpp').textContent='?';$('srName').innerHTML='&nbsp;';$('srch').style.display='grid';
-    const iv=setInterval(()=>{
-      n--;if(n>0){$('srN').textContent=n;return}
-      clearInterval(iv);$('srN').textContent='';$('srOpp').textContent=o.av;$('srName').textContent=o.name;
+    sfx('tick');const iv=setInterval(()=>{
+      n--;if(n>0){$('srN').textContent=n;sfx('tick');return}
+      clearInterval(iv);sfx('go');$('srN').textContent='';$('srOpp').textContent=o.av;$('srName').textContent=o.name;
       setTimeout(()=>{$('srch').style.display='none';newGame({bot:ms,opp:o})},900);
     },1000);
   }
@@ -735,7 +742,7 @@ input{-webkit-user-select:text;user-select:text}
   // ---------- Live room: room code, real friend, same deal, same time (PeerJS) ----------
   const RC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const myName=()=>prefs.name||'Player';
-  const VER='2026.11.29';
+  const VER='2026.12.01';
   const FB_URL='';
   const fbBase=()=>(FB_URL||prefs.fb||'').trim().replace(/[/]+$/,'');
   async function fbPush(){
@@ -858,7 +865,7 @@ input{-webkit-user-select:text;user-select:text}
     mp.rmMine=false;mp.rmTheirs=false;newGame({bot:1300,seed,mp:true,opp:{name:mp.oppName,av:'🧑'}});
     let n=3;$('srch').querySelector('.srt').textContent='Dost mil gaya! Shuru ho raha hai...';
     $('srN').textContent=n;$('srOpp').textContent='🧑';$('srName').textContent=mp.oppName;$('srch').style.display='grid';
-    const iv=setInterval(()=>{n--;if(n>0){$('srN').textContent=n;return}clearInterval(iv);$('srN').textContent='GO!';setTimeout(()=>{$('srch').style.display='none'},500)},1000);
+    sfx('tick');const iv=setInterval(()=>{n--;if(n>0){$('srN').textContent=n;sfx('tick');return}clearInterval(iv);$('srN').textContent='GO!';sfx('go');setTimeout(()=>{$('srch').style.display='none'},500)},1000);
   }
   // Live finish: first finisher starts ONE shared 20s deadline. Both keep playing (unless board is complete),
   // at the deadline both send their final score, higher score wins, equal = draw.
@@ -983,7 +990,7 @@ input{-webkit-user-select:text;user-select:text}
       cols=Array.from({length:7},()=>[]);
       for(let c=0;c<7;c++)for(let i=0;i<=c;i++){const card=d.pop();card.face=(i===c);cols[c].push(card)}
       stk=d;
-    }while(++tries<700&&!solvable(cols,stk,null,drawN));
+    }while(++tries<700&&!(solvable(cols,stk,null,drawN)&&(drawN!==1||tries>250||solvable.draws>=46)));
     columns=cols;stock=stk;
     if(arena&&friendSc==null&&!mpLive){solvable(cols,stk,botPlan);setBotPace();botTimer=setTimeout(botTick,500)}
     $('arena').style.display=arena?'flex':'none';$('ppbar').style.display=pp?'flex':'none';
@@ -999,7 +1006,7 @@ input{-webkit-user-select:text;user-select:text}
 
   function render(initial=false){const prev=prevRects||captureRects();prevRects=null;render2(initial);flip(prev,initial);hud();snd(initial);if(mpLive&&!initial)mpSend({t:'p',f:foundations.map(x=>x.length),sc:score})}
   function render2(initial=false){
-    $('score').textContent=p4(score);$('magic').textContent=magic;$('streak').textContent=streak;
+    $('score').textContent=p4(score);$('magic').textContent=stats.magic;$('streak').textContent=streak;{const mg=document.querySelector('.magic');if(mg)mg.style.opacity=stats.magic>0?'':'.55'}
     renderTop();
     const tb=$('tableau');tb.innerHTML='';
     columns.forEach((col,ci)=>{
@@ -1033,6 +1040,7 @@ input{-webkit-user-select:text;user-select:text}
       const f=foundations[x];
       const fs=slot('foundation',f.length?cardMarkup(f[f.length-1]):'',!f.length,SUITS[x]);
       fs.dataset.suitIndex=x;put(fs,r2,L?4+x:x+1);
+      if(f.length){const fc=fs.querySelector('.card');if(fc)fc.addEventListener('pointerdown',e=>startDrag(e,{from:'found',fi:x}))}
     }
     if(!arena){const ws=document.createElement('div');ws.className='wsp';ws.innerHTML=`WIN<br>Streak<b>×${stats.streak||0}</b>`;put(ws,r2,L?3:5)}
     const vis=waste.slice(-(drawN===3?3:1));
@@ -1080,6 +1088,11 @@ input{-webkit-user-select:text;user-select:text}
     shake(c.id);toast('This card has no legal move');
   }
 
+  // Take the top card back from a foundation onto a tableau column (-300 so the score stays fair)
+  function foundToCol(fi,to){
+    const f=foundations[fi],c=top(f);if(!c||!canTableau(c,top(columns[to])))return false;
+    save();f.pop();columns[to].push(c);score=Math.max(0,score-300);moveAnim={ids:[c.id]};selected=null;render();return true;
+  }
   function autoFoundation(ci,idx){
     const c=columns[ci];
     if(idx!==c.length-1)return false;
@@ -1259,6 +1272,8 @@ input{-webkit-user-select:text;user-select:text}
       if(!card||!card.face)return;
       if(!validRun(col,src.idx)){shake(card.id);return}
       ids=col.slice(src.idx).map(c=>c.id);
+    }else if(src.from==='found'){
+      const fc=top(foundations[src.fi]);if(!fc)return;ids=[fc.id];
     }else{
       const w=top(waste);if(!w)return;ids=[w.id];
     }
@@ -1286,7 +1301,7 @@ input{-webkit-user-select:text;user-select:text}
       const r=sl.getBoundingClientRect();
       if(x>=r.left-8&&x<=r.right+8&&y>=r.top-8&&y<=r.bottom+8)return {f:true};
     }
-    if(y<$('tableau').getBoundingClientRect().top-12)return null;
+    if(y<$('tableau').getBoundingClientRect().top-12)return {f:true}; // anywhere in the top area = try foundation
     let best=null,bd=1e9;
     document.querySelectorAll('.column').forEach(c=>{
       const r=c.getBoundingClientRect(),d=x<r.left?r.left-x:(x>r.right?x-r.right:0);
@@ -1308,13 +1323,15 @@ input{-webkit-user-select:text;user-select:text}
     const d=drag;drag=null;
     d.el.removeEventListener('pointermove',pointerMove);
     if(!d.started){
+      if(d.from==='found')return;
       if(d.from==='waste')playWaste();else tapCard(d.ci,d.idx);
       return;
     }
     prevRects=captureRects(); // start animation from where the finger dropped it
     const t=dropTarget(e.clientX,e.clientY);let ok=false;
     if(t){
-      if(t.f)ok=dropFoundation(d);
+      if(d.from==='found'){ if(t.col!==undefined)ok=foundToCol(d.fi,t.col) }
+      else if(t.f)ok=dropFoundation(d);
       else ok=d.from==='waste'?wasteToCol(t.col):tryMove(d.ci,d.idx,t.col);
     }
     if(!ok)render(); // smooth snap back
@@ -1325,6 +1342,66 @@ input{-webkit-user-select:text;user-select:text}
     drag=null;prevRects=captureRects();render();
   }
 
+  // ---------- Magic: shows the best move (does not play it) ----------
+  function bestMove(){
+    const T=c=>c&&text(c);
+    // 1) foundation
+    const w=top(waste);
+    for(let i=0;i<7;i++){const c=top(columns[i]);if(c&&c.face&&canFoundation(c,c.s))return {ids:[c.id],dest:{f:c.s},text:T(c)+' ko foundation me bhejo'}}
+    if(w&&canFoundation(w,w.s))return {ids:[w.id],dest:{f:w.s},text:T(w)+' (waste) ko foundation me bhejo'};
+    // 2) tableau moves that open a face-down card (or free a whole column)
+    let best=null,bv=0;
+    for(let i=0;i<7;i++){
+      const col=columns[i];
+      for(let k=0;k<col.length;k++){
+        if(!validRun(col,k))continue;
+        const reveals=k>0&&!col[k-1].face;
+        if(k>0&&!reveals)continue;
+        if(k===0&&col[0].r===12)continue;
+        for(let j=0;j<7;j++){
+          if(j===i)continue;
+          const t=top(columns[j]);
+          if(!canTableau(col[k],t))continue;
+          const v=(reveals?3:1)+(k<col.length-1?0:.2)+(col.length-k)*.01;
+          if(v>bv){bv=v;best={ids:[col[k].id],dest:{col:j},text:T(col[k])+(t?' ko '+T(t)+' par rakho':' ko khaali column me rakho')}}
+        }
+      }
+    }
+    if(best)return best;
+    // 3) waste card to tableau
+    if(w){for(let j=0;j<7;j++){const t=top(columns[j]);if(canTableau(w,t))return {ids:[w.id],dest:{col:j},text:T(w)+' (waste) ko '+(t?T(t)+' par rakho':'khaali column me rakho')}}}
+    // 4) draw
+    if(stock.length||waste.length)return {ids:[],dest:{stock:true},text:stock.length?'Stock se naya card kholo':'Stock dobara palto (waste wapas)'};
+    return null;
+  }
+  function clearMagic(){document.querySelectorAll('.mg').forEach(e=>e.classList.remove('mg'))}
+  function useMagic(){
+    if(won||ending||!columns)return;
+    if(stats.magic<=0){toast('Magic khatam. 5 jeet ki streak ya 10 match khelne par naya milega',2800);return}
+    const m=bestMove();
+    if(!m){toast('Koi move nahi bachi. Undo ya End Game try karo',2400);return}
+    stats.magic--;sv('ls_stats',stats);hud();$('magic').textContent=stats.magic;{const mg=document.querySelector('.magic');if(mg)mg.style.opacity=stats.magic>0?'':'.55'}
+    clearMagic();
+    m.ids.forEach(id=>{const e=document.querySelector(`.card[data-id="${id}"]`);if(e)e.classList.add('mg')});
+    let d=null;
+    if(m.dest.f!==undefined)d=document.querySelector(`.slot.foundation[data-suit-index="${m.dest.f}"]`);
+    else if(m.dest.col!==undefined){const c=document.querySelector(`.column[data-col="${m.dest.col}"]`);if(c){const cs=c.querySelectorAll('.card');d=cs.length?cs[cs.length-1]:c}}
+    else if(m.dest.stock)d=document.querySelector('.slot.stock');
+    if(d)d.classList.add('mg');
+    toast('✨ '+m.text,3800);
+    clearTimeout(useMagic.t);useMagic.t=setTimeout(clearMagic,4000);
+  }
+  function magicReward(meWon){
+    if(meWon===true)stats.ms++;else if(meWon===false)stats.ms=0;
+    stats.mc++;
+    let add=0;
+    if(stats.magic<=0){
+      if(stats.mc>=10){add=2;stats.mc=0;stats.ms=0}
+      else if(stats.ms>=5){add=1;stats.ms=0}
+    }
+    if(add){stats.magic=Math.min(3,stats.magic+add);setTimeout(()=>toast('🎁 Magic +'+add+' mila! Ab '+stats.magic,2600),700)}
+    sv('ls_stats',stats);
+  }
   function hint(){
     const w=top(waste);
     if(w&&(canFoundation(w,w.s)||columns.some(c=>canTableau(w,top(c))))){toast('Hint: play '+text(w)+' from waste');shake(w.id);return}
@@ -1358,7 +1435,7 @@ input{-webkit-user-select:text;user-select:text}
 
 
   $('undo').onclick=()=>{if(history.length)restore(history.pop());else toast('Nothing to undo')};
-  $('hint').onclick=hint;
+  $('hint').onclick=hint;$('hint').style.display='none';document.querySelector('.magic').onclick=useMagic;document.querySelector('.magic').style.cursor='pointer';
   function menuRefresh(){
     document.querySelectorAll('#mDraw button').forEach(b=>b.classList.toggle('on',+b.dataset.v===drawN));
     document.querySelectorAll('#mHand button').forEach(b=>b.classList.toggle('on',b.dataset.v===(prefs.hand==='left'?'left':'right')));
