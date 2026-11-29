@@ -735,7 +735,7 @@ input{-webkit-user-select:text;user-select:text}
   // ---------- Live room: room code, real friend, same deal, same time (PeerJS) ----------
   const RC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const myName=()=>prefs.name||'Player';
-  const VER='2026.11.26';
+  const VER='2026.11.27';
   const FB_URL='';
   const fbBase=()=>(FB_URL||prefs.fb||'').trim().replace(/[/]+$/,'');
   async function fbPush(){
@@ -769,11 +769,12 @@ input{-webkit-user-select:text;user-select:text}
   const roomMsg=t=>{const e=$('roomMsg');e.textContent=t;e.style.color=/^✅/.test(t)?'#7dff9b':'';e.style.fontWeight=/^✅/.test(t)?'800':''};
   function mpSend(o){try{if(mp&&mp.conn&&mp.conn.open)mp.conn.send(o)}catch(e){}}
   function mpPeerErr(e){roomMsg(e&&e.type==='unavailable-id'?'Code busy hai, dobara Create dabao':e&&e.type==='peer-unavailable'?'Room nahi mila. Check karo: code sahi hai? dost abhi Create room screen par hai? (App background mein gayi toh room band ho jata hai.)':'Connect nahi hua ('+(e&&e.type||'error')+'). Ye page live play block kar sakta hai: HTML file ko Chrome mein kholo ya apni site par rakho.')}
+  const PCFG={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}};
   function createRoom(){
     if(!window.Peer){roomMsg('Live play ke liye internet chahiye (PeerJS load nahi hua)');return}
     if(mp){try{mp.peer.destroy()}catch(e){}}
     const code=Array.from({length:4},()=>RC[Math.floor(Math.random()*RC.length)]).join('');
-    const peer=new Peer('slive-'+code);mp={peer,host:true,code,conn:null,oppName:'Friend'};
+    const peer=new Peer('slive-'+code,PCFG);mp={peer,host:true,code,conn:null,oppName:'Friend'};
     peer.on('open',()=>{$('rCode').textContent=code;roomMsg('⏳ Dost ko ye code bolo ya bhejo. Dost ke judne tak ye screen khuli rakho.');try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}});
     peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
     clearInterval(keepIv);keepIv=setInterval(()=>{if(peer.disconnected&&!peer.destroyed){try{peer.reconnect()}catch(e){}}},2000);
@@ -785,7 +786,7 @@ input{-webkit-user-select:text;user-select:text}
     if(code.length<4){roomMsg('Pehle dost ka code daalo');return}
     if(!window.Peer){roomMsg('Live play ke liye internet chahiye (PeerJS load nahi hua)');return}
     if(mp){try{mp.peer.destroy()}catch(e){}}
-    const peer=new Peer();mp={peer,host:false,code,conn:null,oppName:'Friend'};
+    const peer=new Peer(undefined,PCFG);mp={peer,host:false,code,conn:null,oppName:'Friend'};
     $('rCode').textContent=code;roomMsg('🔎 Connect ho raha hai...');
     let tries=0;
     const go=()=>{
