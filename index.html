@@ -735,7 +735,7 @@ input{-webkit-user-select:text;user-select:text}
   // ---------- Live room: room code, real friend, same deal, same time (PeerJS) ----------
   const RC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const myName=()=>prefs.name||'Player';
-  const VER='2026.11.28';
+  const VER='2026.11.29';
   const FB_URL='';
   const fbBase=()=>(FB_URL||prefs.fb||'').trim().replace(/[/]+$/,'');
   async function fbPush(){
@@ -771,12 +771,40 @@ input{-webkit-user-select:text;user-select:text}
   function mpPeerErr(e){roomMsg(e&&e.type==='unavailable-id'?'Code busy hai, dobara Create dabao':e&&e.type==='peer-unavailable'?'Room nahi mila. Check karo: code sahi hai? dost abhi Create room screen par hai? (App background mein gayi toh room band ho jata hai.)':'Connect nahi hua ('+(e&&e.type||'error')+'). Ye page live play block kar sakta hai: HTML file ko Chrome mein kholo ya apni site par rakho.')}
   const dbg=t=>{const e=$('rDbg');if(e)e.textContent=t};
   const watchIce=(c,who)=>{let n=0;const iv=setInterval(()=>{const pc=c&&c.peerConnection;if(!pc){if(++n>20)clearInterval(iv);return}clearInterval(iv);const f=()=>dbg(who+' | link: '+pc.iceConnectionState+' | '+VER);pc.addEventListener('iceconnectionstatechange',f);f()},150)};
-  const PCFG={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}};
+  // ---- Fallback relay (ntfy.sh public topics) when direct phone-to-phone link fails ----
+  const RLB='https://ntfy.sh/';
+  function closeMp(){if(!mp)return;try{mp.peer&&mp.peer.destroy()}catch(e){}try{if(mp.rl){mp.rl.es.close();clearTimeout(mp.rl.timer);clearInterval(mp.rl.hi)}}catch(e){}}
+  function relayStart(role){
+    const code=mp.code,mine='slive'+code+'x'+(role==='host'?'h':'g'),other='slive'+code+'x'+(role==='host'?'g':'h');
+    const rl={other,lastP:0,pend:null,timer:null,es:null,hi:null};mp.rl=rl;
+    const post=o=>{try{fetch(RLB+other,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}catch(e){}};
+    mp.rsend=o=>{
+      if(o.t==='p'||o.t==='lb'){
+        if(o.t==='lb')o={t:'lb',e:(o.e||[]).slice(0,15)};
+        const wait=3500-(Date.now()-rl.lastP);
+        if(wait<=0){rl.lastP=Date.now();post(o);return}
+        rl.pend=o;if(!rl.timer)rl.timer=setTimeout(()=>{rl.timer=null;if(rl.pend){rl.lastP=Date.now();post(rl.pend);rl.pend=null}},wait);return}
+      rl.pend=null;post(o)};
+    const pseudo={open:true,relay:true,send:o=>mp&&mp.rsend(o),on(){}};
+    const startES=()=>{
+      try{rl.es=new EventSource(RLB+mine+'/sse')}catch(e){return}
+      rl.es.onmessage=e=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message')return;const m=JSON.parse(ev.message);
+        if(!mp)return;
+        if(!mp.conn){mp.conn=pseudo;dbg('Relay ✔ (seedha link nahi bana, backup se chal raha hai) | '+VER);if(role==='host')mpSendLB()}
+        mpData(m)}catch(_){}};
+    };
+    startES();
+    if(role==='guest'){
+      let n=0;const hi=()=>{if(!mp||mp.conn||++n>12){clearInterval(rl.hi);return}mp.rsend({t:'hello',name:myName(),ver:VER})};
+      setTimeout(hi,900);rl.hi=setInterval(hi,3000);
+    }
+  }
+  const PCFG={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}]}};
   function createRoom(){
     if(!window.Peer){roomMsg('Live play ke liye internet chahiye (PeerJS load nahi hua)');return}
-    if(mp){try{mp.peer.destroy()}catch(e){}}
+    if(mp){closeMp()}
     const code=Array.from({length:4},()=>RC[Math.floor(Math.random()*RC.length)]).join('');
-    const peer=new Peer('slive-'+code,PCFG);mp={peer,host:true,code,conn:null,oppName:'Friend'};
+    const peer=new Peer('slive-'+code,PCFG);mp={peer,host:true,code,conn:null,oppName:'Friend'};relayStart('host');
     peer.on('open',()=>{dbg('Server ✔ | room ready | '+VER);$('rCode').textContent=code;roomMsg('⏳ Dost ko ye code bolo ya bhejo. Dost ke judne tak ye screen khuli rakho.');try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}});
     peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
     clearInterval(keepIv);keepIv=setInterval(()=>{if(peer.disconnected&&!peer.destroyed){try{peer.reconnect()}catch(e){}}},2000);
@@ -787,8 +815,8 @@ input{-webkit-user-select:text;user-select:text}
     code=(code||'').trim().toUpperCase();
     if(code.length<4){roomMsg('Pehle dost ka code daalo');return}
     if(!window.Peer){roomMsg('Live play ke liye internet chahiye (PeerJS load nahi hua)');return}
-    if(mp){try{mp.peer.destroy()}catch(e){}}
-    const peer=new Peer(undefined,PCFG);mp={peer,host:false,code,conn:null,oppName:'Friend'};
+    if(mp){closeMp()}
+    const peer=new Peer(undefined,PCFG);mp={peer,host:false,code,conn:null,oppName:'Friend'};relayStart('guest');
     $('rCode').textContent=code;roomMsg('🔎 Connect ho raha hai...');
     let tries=0;
     const go=()=>{
@@ -805,15 +833,17 @@ input{-webkit-user-select:text;user-select:text}
     });
   }
   function mpSetup(c){
-    mp.conn=c;c.on('data',mpData);
+    c.on('data',mpData);
+    if(mp.conn&&mp.conn!==c){c.on('close',()=>{});return}
+    mp.conn=c;
     c.on('close',()=>{if(mpLive&&!mpResolved){mpResolved=true;clearInterval(mpTick);mpTick=null;won=true;timerOn=false;$('last20').style.display='none';toast('Dost disconnect ho gaya');showVS(true)}});
     mpSend({t:'hello',name:myName(),ver:VER});mpSendLB();roomMsg('✅ Connected! Game shuru ho raha hai...');
   }
   function mpData(m){
     if(!m||!mp)return;
     if(m.t==='lb'){lbMerge(m.e)}
-    else if(m.t==='hello'){if(m.ver!==VER){roomMsg('Dono ke game ka version alag hai ('+(m.ver||'purana')+' vs '+VER+'). Dono page refresh karo ya cache clear karo.');return}mp.oppName=m.name||'Friend';roomMsg('✅ '+mp.oppName+' connected! Game shuru ho raha hai...');if(mp.host){const seed=Math.floor(1000+Math.random()*9000);mpSend({t:'start',seed,ver:VER,name:myName()});beginMp(seed)}}
-    else if(m.t==='start'){if(m.ver!==VER){roomMsg('Version alag hai, dono page refresh karo ya cache clear karo.');return}mp.oppName=m.name||'Friend';roomMsg('✅ '+mp.oppName+' connected!');beginMp(m.seed)}
+    else if(m.t==='hello'){if(mp.host&&mp.helloDone)return;if(m.ver!==VER){roomMsg('Dono ke game ka version alag hai ('+(m.ver||'purana')+' vs '+VER+'). Dono page refresh karo ya cache clear karo.');return}mp.oppName=m.name||'Friend';roomMsg('✅ '+mp.oppName+' connected! Game shuru ho raha hai...');if(mp.host){mp.helloDone=true;const seed=Math.floor(1000+Math.random()*9000);mpSend({t:'start',seed,ver:VER,name:myName()});beginMp(seed)}}
+    else if(m.t==='start'){if(mp.lastSeed===m.seed)return;mp.lastSeed=m.seed;if(m.ver!==VER){roomMsg('Version alag hai, dono page refresh karo ya cache clear karo.');return}mp.oppName=m.name||'Friend';roomMsg('✅ '+mp.oppName+' connected!');beginMp(m.seed)}
     else if(m.t==='rm'){mp.rmTheirs=true;toast('Dost rematch chahta hai');rmCheck()}
     else if(!mpLive)return;
     else if(m.t==='p'){botF=[...m.f,0,0];botCount=m.f.reduce((a,b)=>a+b,0);mpScore=m.sc;hud()}
@@ -1376,7 +1406,7 @@ input{-webkit-user-select:text;user-select:text}
   $('fpMake').onclick=()=>{openRoom('host');createRoom()};$('fpBack').onclick=closeFp;
   $('hRoom').onclick=()=>openRoom('choose');$('mRoom').onclick=()=>{openRoom('host');createRoom()};
   $('rShare').onclick=shareRoom;$('rWa').onclick=()=>{const code=mp&&mp.code;if(!code||!mp.host){roomMsg('Code ban raha hai, 2 sec ruko');return}window.open('https://wa.me/?text='+encodeURIComponent(`🃏 Solitaire Live: chalo mere saath khelo! Link kholo, game khud judega (code ${code}):\n${location.href.split('#')[0]}#r-${code}`),'_blank')};
-  $('rClose').onclick=()=>{clearInterval(keepIv);if(mp&&!mpLive){try{mp.peer.destroy()}catch(e){}mp=null}closeFp()};
+  $('rClose').onclick=()=>{clearInterval(keepIv);if(mp&&!mpLive){closeMp();mp=null}closeFp()};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mp&&mp.peer&&mp.peer.disconnected&&!mp.peer.destroyed){try{mp.peer.reconnect()}catch(e){}}});
   $('hCodeGo').onclick=()=>{
     const v=($('hCode').value||'').trim().toUpperCase();
@@ -1397,7 +1427,7 @@ input{-webkit-user-select:text;user-select:text}
   function runPendingRoom(){if(pendingRoom&&prefs.name){const c=pendingRoom;pendingRoom=null;openRoom('join');joinRoom(c)}}
   function goHome(){
     clearTimeout(botTimer);clearInterval(botTimer);clearInterval(keepIv);
-    if(mp){try{mp.peer.destroy()}catch(e){}mp=null}
+    if(mp){closeMp();mp=null}
     mpLive=false;ending=false;won=true;timerOn=false;
     ['vs','lbs','srch','last20','menu','overlay'].forEach(i=>$(i).style.display='none');
     closeFp();
